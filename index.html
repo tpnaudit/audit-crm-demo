@@ -1167,8 +1167,15 @@ function mergeData(remote){
 /* ===== อ่านข้อมูลงานจริงจาก audit-tracker (repo เดียวกัน PIN เดียวกัน — อ่านอย่างเดียว) ===== */
 const TRACKER_FILE='https://api.github.com/repos/tpnaudit/demo-data-nonexistent/contents/data.enc.json';
 let trackerData={records:[],contacts:[],loaded:false};
+/* เดโม่: อ่านข้อมูลอีกแอปจาก localStorage (origin เดียวกัน) ถ้ายังไม่เคยเปิดให้ใช้ seed-data ของแอปนั้น */
+async function demoReadOther(key,seedUrl){
+  try{const raw=localStorage.getItem(key);if(raw)return JSON.parse(raw);}catch(e){}
+  try{const t=await (await fetch(seedUrl,{cache:'no-store'})).text();return {records:JSON.parse(t.replace(/^\s*window\.SEED_DATA\s*=\s*/,'').replace(/;\s*$/,''))};}catch(e){return null;}
+}
 async function loadTrackerData(){
-  if(!syncCfg||!syncCfg.token||!syncCfg.pin)return;
+  const d=await demoReadOther('demoTrackerData','../audit-tracker-demo/seed-data.js');
+  if(d){trackerData.records=(d.records||[]).filter(r=>!r.deleted);trackerData.contacts=(d.lists&&d.lists.contacts)||[];trackerData.loaded=true;}
+  return;
   try{
     const res=await fetch(TRACKER_FILE+'?ref='+GH_BRANCH+'&t='+Date.now(),{headers:ghHdr()});
     if(!res.ok)return;
@@ -1337,6 +1344,13 @@ document.getElementById('pinInput').addEventListener('keydown',e=>{if(e.key==='E
 /* ================= init ================= */
 resetForm();
 renderList();
+/* เดโม่: ลิงก์ข้อมูลกับ Tracker และระหว่างหลายแท็บ */
+function demoRerender(){const p=document.querySelector('.page.show').id;if(p==='pg-list')renderList();else if(p==='pg-form')updTrkPreview();else if(p==='pg-budget'&&typeof renderBudget==='function')renderBudget();else if(p==='pg-actual')renderActual();else if(p==='pg-reserve')renderReserve();else if(p==='pg-data'&&typeof renderDataStat==='function')renderDataStat();}
+loadTrackerData().then(demoRerender);
+window.addEventListener('storage',e=>{
+  if(e.key==='demoTrackerData')loadTrackerData().then(demoRerender);
+  else if(e.key===LS_KEY){try{records=JSON.parse(e.newValue||'{}').records||[];}catch(_){}if(!document.querySelector('#pg-form.show'))demoRerender();}
+});
 setSyncUI(syncCfg&&syncCfg.token?'ok':'');
 if(syncCfg&&syncCfg.token)syncNow(false);
 else if(window.SYNC_TOKEN_ENC&&!localStorage.getItem(SYNC_SKIP_KEY))document.getElementById('unlock').style.display='flex';
